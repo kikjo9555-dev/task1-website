@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Task Tracker PWA</title>
+    <link rel="manifest" href="manifest.json">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Montserrat', sans-serif;
+            background: #1a1a1a;
+            color: #f2f2f2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        h1 {
+            color: #4dff88;
+            text-shadow: 2px 2px #000;
+        }
+        
+        .task-form {
+            background: #2b2b2b;
+            padding: 20px;
+            border-radius: 10px;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 20px;
+            box-shadow: 0 0 15px #4dff8850;
+        }
+        
+        .task-form input,
+        .task-form textarea {
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+            border: none;
+            border-radius: 5px;
+            background: #1a1a1a;
+            color: #f2f2f2;
+            transition: 0.3s;
+            box-shadow: 0 0 0px #4dff8800;
+        }
+        /* Glow effect on hover and focus */
+        
+        .task-form input:hover,
+        .task-form textarea:hover,
+        .task-form input:focus,
+        .task-form textarea:focus {
+            box-shadow: 0 0 10px #4dff88;
+            outline: none;
+        }
+        
+        .time-container {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+            align-items: center;
+        }
+        
+        .time-container input {
+            flex: 1;
+        }
+        
+        .ampm-btn {
+            padding: 6px 12px;
+            border-radius: 20px;
+            border: 1px solid #4dff88;
+            background: #1a1a1a;
+            color: #4dff88;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+            box-shadow: 0 0 0px #4dff8800;
+        }
+        
+        .ampm-btn:hover {
+            background: #4dff88;
+            color: #1a1a1a;
+            box-shadow: 0 0 10px #4dff88;
+        }
+        
+        .task-form button {
+            margin-top: 10px;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            background: #4dff88;
+            color: #1a1a1a;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+            box-shadow: 0 0 0px #4dff8800;
+        }
+        
+        .task-form button:hover {
+            background: #38e573;
+            box-shadow: 0 0 15px #4dff88;
+        }
+        
+        .tasks {
+            width: 100%;
+            max-width: 600px;
+        }
+        
+        .task {
+            background: #2b2b2b;
+            margin-bottom: 15px;
+            padding: 15px;
+            border-left: 5px solid #4dff88;
+            border-radius: 5px;
+            box-shadow: 0 0 10px #4dff8830;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .task h3 {
+            margin: 0 0 5px 0;
+            color: #80ffb3;
+        }
+        
+        .task p {
+            margin: 2px 0;
+        }
+        
+        .delete-btn,
+        .edit-btn {
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-left: 5px;
+            transition: 0.3s;
+        }
+        
+        .delete-btn {
+            background: #ff4d4d;
+            color: #fff;
+        }
+        
+        .delete-btn:hover {
+            background: #ff1a1a;
+            box-shadow: 0 0 10px #ff4d4d;
+        }
+        
+        .edit-btn {
+            background: #4da6ff;
+            color: #fff;
+        }
+        
+        .edit-btn:hover {
+            background: #1a8cff;
+            box-shadow: 0 0 10px #4da6ff;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>DAILY TASK REMINDER</h1>
+
+    <div class="task-form">
+        <h2>TASK REMINDER</h2>
+        <input type="text" id="taskTitle" placeholder="Task Title">
+        <textarea id="taskDesc" rows="3" placeholder="Task Description"></textarea>
+        <input type="date" id="taskDate">
+        <div class="time-container">
+            <input type="time" id="taskTime">
+            <button id="ampmBtn" class="ampm-btn">AM</button>
+        </div>
+        <button id="addBtn" onclick="addOrUpdateTask()">Add Task</button>
+    </div>
+
+    <div class="tasks" id="tasks"></div>
+
+    <script>
+        if ('Notification' in window) Notification.requestPermission();
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').then(() => console.log('SW Registered'));
+        }
+
+        let tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+        let editingIndex = null;
+        let selectedAmPm = 'AM';
+        const ampmBtn = document.getElementById('ampmBtn');
+
+        ampmBtn.onclick = () => {
+            selectedAmPm = selectedAmPm === 'AM' ? 'PM' : 'AM';
+            ampmBtn.textContent = selectedAmPm;
+        };
+
+        window.onload = () => {
+            tasks.forEach((task, index) => renderTask(task, index));
+        };
+
+        function addOrUpdateTask() {
+            const title = document.getElementById('taskTitle').value;
+            const desc = document.getElementById('taskDesc').value;
+            const date = document.getElementById('taskDate').value;
+            const timeValue = document.getElementById('taskTime').value;
+
+            if (!title || !desc || !date || !timeValue) {
+                alert("Please fill all fields!");
+                return;
+            }
+
+            let [inputHours, inputMinutes] = timeValue.split(':').map(Number);
+            let finalHours = inputHours;
+            if (selectedAmPm === 'PM' && inputHours < 12) finalHours += 12;
+            if (selectedAmPm === 'AM' && inputHours === 12) finalHours = 0;
+            const time24 = `${finalHours.toString().padStart(2, '0')}:${inputMinutes.toString().padStart(2, '0')}`;
+            const time12 = `${(finalHours % 12 || 12)}:${inputMinutes.toString().padStart(2, '0')} ${selectedAmPm}`;
+
+            const task = {
+                title,
+                desc,
+                date,
+                time12,
+                time24
+            };
+
+            if (editingIndex !== null) {
+                tasks[editingIndex] = task;
+                editingIndex = null;
+                document.getElementById('addBtn').innerText = "Add Task";
+            } else {
+                tasks.push(task);
+            }
+
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+            renderAllTasks();
+            scheduleNotification(task);
+
+            document.getElementById('taskTitle').value = '';
+            document.getElementById('taskDesc').value = '';
+            document.getElementById('taskDate').value = '';
+            document.getElementById('taskTime').value = '';
+            selectedAmPm = 'AM';
+            ampmBtn.textContent = 'AM';
+        }
+
+        function renderAllTasks() {
+            document.getElementById('tasks').innerHTML = '';
+            tasks.forEach((t, i) => renderTask(t, i));
+        }
+
+        function renderTask(task, index) {
+            const taskDiv = document.createElement('div');
+            taskDiv.className = 'task';
+            taskDiv.innerHTML = `
+      <div>
+        <h3>${task.title}</h3>
+        <p>${task.desc}</p>
+        <p><strong>Date:</strong> ${task.date}</p>
+        <p><strong>Time:</strong> ${task.time12}</p>
+      </div>
+      <div>
+        <button class="edit-btn">Edit</button>
+        <button class="delete-btn">Delete</button>
+      </div>`;
+            taskDiv.querySelector('.delete-btn').onclick = () => deleteTask(index);
+            taskDiv.querySelector('.edit-btn').onclick = () => editTask(index);
+            document.getElementById('tasks').prepend(taskDiv);
+        }
+
+        function deleteTask(index) {
+            tasks.splice(index, 1);
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+            renderAllTasks();
+        }
+
+        function editTask(index) {
+            const task = tasks[index];
+            const [hours24, minutes] = task.time24.split(':').map(Number);
+            const ampm = hours24 >= 12 ? 'PM' : 'AM';
+            document.getElementById('taskTitle').value = task.title;
+            document.getElementById('taskDesc').value = task.desc;
+            document.getElementById('taskDate').value = task.date;
+            document.getElementById('taskTime').value = task.time24;
+            selectedAmPm = ampm;
+            ampmBtn.textContent = ampm;
+            editingIndex = index;
+            document.getElementById('addBtn').innerText = "Update Task";
+        }
+
+        function scheduleNotification(task) {
+            if ('serviceWorker' in navigator && 'PushManager' in window) {
+                navigator.serviceWorker.ready.then(reg => {
+                    const [hours, minutes] = task.time24.split(':').map(Number);
+                    const now = new Date();
+                    const taskTime = new Date(task.date + "T" + task.time24);
+                    if (taskTime < now) taskTime.setDate(taskTime.getDate() + 1);
+                    const delay = taskTime - now;
+
+                    setTimeout(() => {
+                        reg.showNotification(task.title, {
+                            body: `${task.desc} at ${task.time12}`,
+                            icon: "1.jpeg"
+                        });
+                    }, delay);
+                });
+            }
+        }
+    </script>
+</body>
+
+</html>

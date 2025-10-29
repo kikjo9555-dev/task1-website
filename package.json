@@ -1,0 +1,102 @@
+const functions = require('firebase-functions');
+const admin = require('firebase-admin');
+const cors = require('cors')({ origin: true });
+
+admin.initializeApp();
+const db = admin.firestore();
+
+
+exports.scheduleTask = functions.https.onRequest((req, res) => {
+    return cors(req, res, async() => {
+        if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
+
+        const { token, title, body, sendAtISO } = req.body || {};
+        if (!token || !title || !sendAtISO) {
+            return res.status(400).json({ error: 'Missing token, title or sendAtISO' });
+        }
+
+        let sendAt;
+        try {
+            sendAt = new Date(sendAtISO);
+            if (isNaN(sendAt.getTime())) throw new Error('Invalid date');
+        } catch (err) {
+            return res.status(400).json({ error: 'Invalid sendAtISO' });
+        }
+
+        try {
+            const docRef = await db.collection('scheduledTasks').add({
+                token,
+                title,
+                body: body || '',
+                sendAt: admin.firestore.Timestamp.fromDate(sendAt),
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                sent: false,
+                attempts: 0
+            });
+            return res.status(201).json({ id: docRef.id });
+        } catch (err) {
+            console.error('Error writing scheduled task:', err);
+            return res.status(500).json({ error: 'Internal Server Error' });
+        }
+    });
+});
+
+
+exports.sendDueNotifications = functions.pubsub
+    .schedule('every 1 minutes')
+    .timeZone('Asia/Kolkata')
+    .onRun(async(context) => {
+        const now = admin.firestore.Timestamp.now();
+        const q = db.collection('scheduledTasks')
+            .where('sent', '==', false)
+            .where('sendAt', '<=', now)
+            .limit(200);
+
+        const snapshot = await q.get();
+        if (snapshot.empty) {
+            console.log('No due notifications at', now.toDate().toISOString());
+            return null;
+        }
+
+        const batch = db.batch();
+
+        const sendPromises = [];
+
+        snapshot.forEach(doc => {
+            const data = doc.data();
+            const token = data.token;
+            const payload = {
+                notification: {
+                    title: data.title || 'Reminder',
+                    body: data.body || ''
+                },
+                data: {
+                    scheduledId: doc.id
+                }
+            };
+
+            // send and then mark as sent
+            const p = admin.messaging().send({ token, ...payload })
+                .then((resp) => {
+                    console.log('Sent notification for', doc.id, resp);
+                    batch.update(doc.ref, { sent: true, sentAt: admin.firestore.FieldValue.serverTimestamp(), attempts: admin.firestore.FieldValue.increment(1) });
+                })
+                .catch(err => {
+                    console.error('Error sending to token for', doc.id, err);
+                    // increment attempts, maybe leave sent=false so it can retry next run
+                    batch.update(doc.ref, { attempts: admin.firestore.FieldValue.increment(1), lastError: String(err) });
+                });
+
+            sendPromises.push(p);
+        });
+
+        try {
+            await Promise.all(sendPromises);
+            await batch.commit();
+            console.log('Processed', snapshot.size, 'scheduled notifications');
+        } catch (err) {
+            console.error('Error processing scheduled notifications:', err);
+        }
+
+        return null;
+    });

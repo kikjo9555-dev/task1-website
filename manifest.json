@@ -1,0 +1,19 @@
+{
+    "name": "Daily Task Tracker",
+    "short_name": "TaskTracker",
+    "start_url": "./index.html",
+    "display": "standalone",
+    "background_color": "#1a1a1a",
+    "theme_color": "#4dff88",
+    "icons": [{
+            "src": "icon-192x192.png",
+            "sizes": "192x192",
+            "type": "1.jpeg"
+        },
+        {
+            "src": "icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}
